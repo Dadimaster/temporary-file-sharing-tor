@@ -1,0 +1,31 @@
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# PyCharm
+.idea/
+
+# macOS
+.DS_Store
+__MACOSX/
+._*
+
+# Temporary files
+*.tmp
+*.log
+
+# Downloaded files
+downloads/
+
+# Tor temporary data and private keys
+tor_data/
+hidden_service/
+hostname
+hs_ed25519_secret_key
+hs_ed25519_public_key
