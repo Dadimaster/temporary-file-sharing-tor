@@ -1,4 +1,5 @@
 import os
+import secrets
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -19,20 +20,23 @@ def set_file(path: str, token: str, sha256: str):
     file_hash = sha256
     file_downloaded = False
 
+
 def is_file_downloaded() -> bool:
     '''Returns True when the file download has been completed and confirmed.'''
     return file_downloaded
 
+
 def check_token(token: str):
     '''Checks that the file is available and the access token is valid.'''
-    if file_path is None:
-        raise HTTPException(status_code=404, detail="Nessun file disponibile")
+    if file_path is None or access_token is None:
+        raise HTTPException(status_code=404, detail="No file available")
 
-    if token != access_token:
-        raise HTTPException(status_code=403, detail="Token non valido")
+    # Constant-time comparison, so response timing reveals nothing about the token
+    if not secrets.compare_digest(token.encode(), access_token.encode()):
+        raise HTTPException(status_code=403, detail="Invalid token")
 
     if file_downloaded:
-        raise HTTPException(status_code=410, detail="File gia scaricato")
+        raise HTTPException(status_code=410, detail="File already downloaded")
 
 
 @app.get("/info/{token}")
@@ -55,6 +59,7 @@ def download_file(token: str):
         file_path,
         filename=os.path.basename(file_path),
     )
+
 
 @app.post("/complete/{token}")
 def complete_download(token: str):
