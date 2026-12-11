@@ -1,10 +1,32 @@
+import os
+import re
+import signal
 import subprocess
 import sys
 import threading
 import tkinter as tk
-import re
-import signal
+from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+
+# sender.py and receiver.py are found next to this file, whatever the
+# directory the GUI is started from
+PROJECT_DIR = Path(__file__).resolve().parent
+
+
+def interrupt_process(process):
+    '''Asks a sender or receiver process to stop and clean up.
+
+    On macOS and Linux this sends SIGINT, exactly like CTRL+C, so the process
+    stops Tor and deletes its temporary data. Windows has no equivalent
+    signal for a child process, so there the process is terminated.
+    '''
+    if process is None or process.poll() is not None:
+        return
+
+    if os.name == "posix":
+        process.send_signal(signal.SIGINT)
+    else:
+        process.terminate()
 
 
 class FileSharingGUI:
@@ -33,31 +55,6 @@ class FileSharingGUI:
 
     def create_send_tab(self):
         '''Creates the sender interface.'''
-        self.progress_var = tk.DoubleVar(value=0)
-
-        self.progress_bar = ttk.Progressbar(
-            self.receive_frame,
-            variable=self.progress_var,
-            maximum=100,
-        )
-        self.progress_bar.grid(
-            row=3,
-            column=1,
-            columnspan=2,
-            sticky="ew",
-            padx=5,
-            pady=10,
-        )
-
-        self.progress_label = ttk.Label(
-            self.receive_frame,
-            text="Download: 0.0%",
-        )
-        self.progress_label.grid(
-            row=3,
-            column=0,
-            sticky="w",
-        )
         ttk.Label(
             self.send_frame,
             text="File:"
@@ -187,7 +184,7 @@ class FileSharingGUI:
         self.download_button.grid(row=2, column=1, sticky="w", pady=10)
         self.stop_receive_button = ttk.Button(
             self.receive_frame,
-            text="Termina",
+            text="Stop download",
             command=self.stop_receiver,
             state="disabled",
         )
@@ -198,19 +195,45 @@ class FileSharingGUI:
             pady=10,
         )
 
+        self.progress_var = tk.DoubleVar(value=0)
+
+        self.progress_label = ttk.Label(
+            self.receive_frame,
+            text="Download: 0.0%",
+        )
+        self.progress_label.grid(
+            row=3,
+            column=0,
+            sticky="w",
+        )
+
+        self.progress_bar = ttk.Progressbar(
+            self.receive_frame,
+            variable=self.progress_var,
+            maximum=100,
+        )
+        self.progress_bar.grid(
+            row=3,
+            column=1,
+            columnspan=2,
+            sticky="ew",
+            padx=5,
+            pady=10,
+        )
+
         ttk.Label(
             self.receive_frame,
             text="Output:"
-        ).grid(row=3, column=0, sticky="nw", pady=5)
+        ).grid(row=4, column=0, sticky="nw", pady=5)
 
         self.receiver_output = tk.Text(
             self.receive_frame,
-            height=22,
+            height=20,
             width=80,
             state="disabled",
         )
         self.receiver_output.grid(
-            row=3,
+            row=4,
             column=1,
             columnspan=2,
             sticky="nsew",
@@ -316,10 +339,11 @@ class FileSharingGUI:
                 [
                     sys.executable,
                     "-u",
-                    "sender.py",
-                    file_path,
+                    str(PROJECT_DIR / "sender.py"),
+                    os.path.abspath(file_path),
                     timeout,
                 ],
+                cwd=PROJECT_DIR,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -376,14 +400,18 @@ class FileSharingGUI:
             )
 
     def stop_sender(self):
-        '''Stops the active sender process.'''
-        if self.sender_process is not None:
-            self.sender_process.terminate()
+        '''Stops the active sender process as if CTRL+C had been pressed.'''
+        interrupt_process(self.sender_process)
 
     def stop_receiver(self):
         '''Stops the active receiver process as if CTRL+C had been pressed.'''
-        if self.receiver_process is not None:
-            self.receiver_process.send_signal(signal.SIGINT)
+        interrupt_process(self.receiver_process)
+
+    def on_close(self):
+        '''Stops any running transfer, so Tor is not left running, then exits.'''
+        interrupt_process(self.sender_process)
+        interrupt_process(self.receiver_process)
+        self.root.destroy()
 
     def start_receiver(self):
         '''Starts the receiver in a background thread.'''
@@ -433,8 +461,9 @@ class FileSharingGUI:
                         "main(sys.argv[1], sys.argv[2])"
                     ),
                     sharing_string,
-                    destination,
+                    os.path.abspath(destination),
                 ],
+                cwd=PROJECT_DIR,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -493,4 +522,5 @@ class FileSharingGUI:
 if __name__ == "__main__":
     root = tk.Tk()
     app = FileSharingGUI(root)
+    root.protocol("WM_DELETE_WINDOW", app.on_close)
     root.mainloop()
