@@ -147,3 +147,7 @@ The full flow was also validated through the real Tor network on macOS with Tor 
 
 - **Davide Mastromatteo**, [@Dadimaster](https://github.com/Dadimaster)
 - **Diego Carta**, [@Die08](https://github.com/Die08)
+
+## License
+
+Released under the [MIT License](LICENSE).
